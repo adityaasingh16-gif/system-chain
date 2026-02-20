@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Supply Chain Predictor</title>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+            --accent: #3b82f6;
+            --danger: #ef4444;
+            --success: #22c55e;
+            --warning: #eab308;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+            border-bottom: 1px solid #334155;
+            padding-bottom: 20px;
+        }
+
+        h1 { margin: 0; font-size: 1.5rem; }
+        .badge { background: var(--accent); padding: 5px 10px; border-radius: 4px; font-size: 0.8rem; }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 3fr;
+            gap: 20px;
+        }
+
+        /* News Panel */
+        .news-panel {
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: 8px;
+            height: fit-content;
+        }
+
+        .news-item {
+            border-left: 3px solid var(--warning);
+            padding: 10px;
+            margin-bottom: 10px;
+            background: #334155;
+        }
+        .news-title { font-weight: bold; font-size: 0.9rem; }
+        .news-loc { font-size: 0.8rem; color: var(--text-secondary); }
+
+        /* Shipments Panel */
+        .shipments-panel {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 20px;
+        }
+
+        .ship-card {
+            background: var(--card-bg);
+            border-radius: 8px;
+            padding: 20px;
+            border: 1px solid #334155;
+            transition: transform 0.2s;
+        }
+
+        .ship-card:hover { transform: translateY(-2px); }
+
+        .ship-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 15px;
+        }
+
+        .status { font-weight: bold; font-size: 0.9rem; }
+        .status.normal { color: var(--success); }
+        .status.danger { color: var(--danger); }
+        .status.rerouted { color: var(--accent); }
+
+        .route { font-size: 0.9rem; margin-bottom: 10px; color: var(--text-secondary); }
+        
+        .risk-meter {
+            height: 6px;
+            background: #334155;
+            border-radius: 3px;
+            margin: 15px 0;
+            overflow: hidden;
+        }
+        
+        .risk-fill {
+            height: 100%;
+            width: 0%;
+            transition: width 0.5s, background-color 0.5s;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 8px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+
+        .btn-reroute { background: var(--danger); color: white; }
+        .btn-reroute:hover { background: #dc2626; }
+        .btn:disabled { background: #475569; cursor: not-allowed; }
+
+        .alert-box {
+            color: var(--danger);
+            font-size: 0.8rem;
+            margin-bottom: 10px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <div>
+            <h1>Supply Chain AI Predictor</h1>
+            <span style="color: var(--text-secondary)">Autonomous Routing System v1.0</span>
+        </div>
+        <div class="badge">System Online</div>
+    </header>
+
+    <div class="grid">
+        <!-- Left: Global News Feed -->
+        <div class="news-panel">
+            <h3>Global Risk Feed</h3>
+            <div id="news-container">
+                <!-- News injected here -->
+            </div>
+        </div>
+
+        <!-- Right: Shipments Grid -->
+        <div class="shipments-panel" id="shipments-container">
+            <!-- Shipments injected here -->
+        </div>
+    </div>
+</div>
+
+<script>
+    // Fetch News
+    async function fetchNews() {
+        const res = await fetch('/api/news');
+        const news = await res.json();
+        const container = document.getElementById('news-container');
+        container.innerHTML = '';
+        news.forEach(n => {
+            container.innerHTML += `
+                <div class="news-item">
+                    <div class="news-title">${n.title}</div>
+                    <div class="news-loc">Location: ${n.location} | Severity: ${n.severity}</div>
+                </div>
+            `;
+        });
+    }
+
+    // Fetch Shipments
+    async function fetchShipments() {
+        const res = await fetch('/api/shipments');
+        const ships = await res.json();
+        const container = document.getElementById('shipments-container');
+        container.innerHTML = '';
+
+        ships.forEach(ship => {
+            // Determine Color based on risk
+            let riskColor = '#22c55e'; // Green
+            if(ship.risk_score > 40) riskColor = '#eab308'; // Yellow
+            if(ship.risk_score > 70) riskColor = '#ef4444'; // Red
+
+            // Status Text Styling
+            let statusClass = 'normal';
+            if(ship.status.includes('Anomaly') || ship.status.includes('Delayed')) statusClass = 'danger';
+            if(ship.status.includes('Rerouted')) statusClass = 'rerouted';
+
+            // Show alert if exists
+            const alertHtml = ship.alert ? `<div class="alert-box">⚠️ ${ship.alert}</div>` : '';
+            
+            // Button State
+            const btnDisabled = (ship.risk_score < 50) ? 'disabled' : '';
+            const btnText = ship.status.includes('Rerouted') ? 'Path Optimized' : 'Auto-Reroute';
+
+            container.innerHTML += `
+                <div class="ship-card">
+                    <div class="ship-header">
+                        <span>${ship.id}</span>
+                        <span class="status ${statusClass}">${ship.status}</span>
+                    </div>
+                    <div class="route">
+                        ${ship.origin} ➝ ${ship.destination}
+                    </div>
+                    ${alertHtml}
+                    <div class="risk-meter">
+                        <div class="risk-fill" style="width: ${ship.risk_score}%; background-color: ${riskColor}"></div>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; font-size:0.8rem; color:#94a3b8; margin-bottom:10px;">
+                        <span>AI Risk Score</span>
+                        <span>${ship.risk_score}/100</span>
+                    </div>
+                    <button class="btn btn-reroute" onclick="rerouteShip('${ship.id}')" ${btnDisabled}>
+                        ${btnText}
+                    </button>
+                </div>
+            `;
+        });
+    }
+
+    // Reroute Action
+    async function rerouteShip(id) {
+        if(!confirm('Anomaly
